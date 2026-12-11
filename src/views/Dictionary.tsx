@@ -2,8 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Loader2, Volume2, Bookmark, BookmarkCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { ai, MODELS, hasApiKey } from '../lib/gemini';
-import { Type } from '@google/genai';
+
 import { logActivity } from '../services/historyService';
 import { awardPoints } from '../services/statsService';
 import { toggleBookmark, isBookmarked, subscribeToBookmarks, Bookmark as BookmarkType } from '../services/bookmarkService';
@@ -66,40 +65,22 @@ export default function Dictionary() {
     setResult(null);
     setIsSaved(false);
     try {
-      if (!hasApiKey) {
-        throw new Error("AI service is not configured. Please add VITE_GEMINI_API_KEY to your environment variables in Netlify.");
-      }
-
-      const response = await ai.models.generateContent({
-        model: MODELS.TEXT,
-        contents: `Provide dictionary data for the word "${searchTerm}". Include phonetic transcription (IPA), definition, and example sentence. Focus on standard educational English.`,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              word: { type: Type.STRING },
-              phonetic: { type: Type.STRING },
-              definition: { type: Type.STRING },
-              example: { type: Type.STRING },
-              synonyms: { type: Type.ARRAY, items: { type: Type.STRING } },
-            },
-            required: ['word', 'phonetic', 'definition', 'example']
-          }
-        }
+      const res = await fetch('/api/ai/dictionary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ searchTerm })
       });
+      if (!res.ok) throw new Error('Failed to lookup word');
+      const wordData = await res.json();
       
-      if (response.text) {
-        const wordData = JSON.parse(response.text);
-        setCachedResults(prev => ({ ...prev, [normalizedTerm]: wordData }));
-        setResult(wordData);
-        logActivity('dictionary_search', { word: searchTerm, phonetic: wordData.phonetic });
-        awardPoints(5);
-        
-        // Check if already bookmarked
-        const saved = await isBookmarked('word', wordData.word);
-        setIsSaved(saved);
-      }
+      setCachedResults(prev => ({ ...prev, [normalizedTerm]: wordData }));
+      setResult(wordData);
+      logActivity('dictionary_search', { word: searchTerm, phonetic: wordData.phonetic });
+      awardPoints(5);
+      
+      // Check if already bookmarked
+      const saved = await isBookmarked('word', wordData.word);
+      setIsSaved(saved);
     } catch (err) {
       console.error(err);
       setError(err instanceof Error ? err.message : "An unexpected error occurred.");

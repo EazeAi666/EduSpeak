@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Loader2, ArrowLeft, Volume2, Play, Pause, Square, SkipForward, CheckCircle } from 'lucide-react';
-import { ai, MODELS, hasApiKey } from '../lib/gemini';
 import Markdown from 'react-markdown';
 import { awardPoints } from '../services/statsService';
 import { logActivity } from '../services/historyService';
@@ -38,25 +37,15 @@ export default function StudySession({ topic, moduleTitle, department, onBack }:
   React.useEffect(() => {
     async function fetchContent() {
       try {
-        if (!hasApiKey) {
-          throw new Error("AI service is not configured. Please add GEMINI_API_KEY to environment variables.");
-        }
-
-        const prompt = `As an expert educator in ${department}, provide a detailed, professional study guide for NCE (National Certificate in Education) students on the topic: "${topic}" within the module "${moduleTitle}". 
-        Include:
-        1. Learning Objectives
-        2. Core Concepts explained simply but professionally
-        3. Practical classroom applications
-        4. Key vocabulary defined
-        Use Markdown formatting.`;
-
-        const result = await ai.models.generateContent({
-          model: MODELS.TEXT,
-          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+        const res = await fetch('/api/ai/study-guide', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, moduleTitle, department })
         });
-        
-        if (result.text) {
-          setContent(result.text);
+        if (!res.ok) throw new Error('Failed to fetch study guide');
+        const data = await res.json();
+        if (data.text) {
+          setContent(data.text);
         }
       } catch (err) {
         console.error(err);

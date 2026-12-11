@@ -1,8 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Loader2, Sparkles, CheckCircle, XCircle, Brain, RefreshCw } from 'lucide-react';
-import { ai, MODELS, hasApiKey } from '../lib/gemini';
-import { Type } from '@google/genai';
+
 import { cn } from '../lib/utils';
 import { awardPoints } from '../services/statsService';
 
@@ -24,33 +23,13 @@ export default function TranscriptionChallenge() {
     setFeedback(null);
     setUserAnswer('');
     try {
-      if (!hasApiKey) {
-        throw new Error("AI Challenge generator is offline. Please check your API key.");
-      }
-      const prompt = `As a phonetics expert, provide one English word and its phonetic transcription (IPA) for a spelling challenge. 
-      Priority: Use words relevant to the NCE (Nigeria Certificate in Education) curriculum, specifically Social Studies (e.g., Democracy, Amalgamation, Governance) or Professional English for teachers.
-      Return as JSON: { "transcription": string, "correctWord": string, "hint": string }`;
-
-      const result = await ai.models.generateContent({
-        model: MODELS.TEXT,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              transcription: { type: Type.STRING },
-              correctWord: { type: Type.STRING },
-              hint: { type: Type.STRING }
-            },
-            required: ['transcription', 'correctWord', 'hint']
-          }
-        }
+      const res = await fetch('/api/ai/transcription-challenge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
       });
-
-      if (result.text) {
-        setChallenge(JSON.parse(result.text));
-      }
+      if (!res.ok) throw new Error('Failed to generate challenge');
+      const data = await res.json();
+      setChallenge(data);
     } catch (err) {
       console.error('Challenge generation error:', err);
     } finally {
@@ -64,33 +43,20 @@ export default function TranscriptionChallenge() {
 
     setValidating(true);
     try {
-      const prompt = `The user is attempting to spell the word for the transcription /${challenge.transcription}/. 
-      The user wrote: "${userAnswer}". The correct word is "${challenge.correctWord}".
-      Is the user's answer correct? (Allow minor typos if they capture the sound, but prioritize correct spelling).
-      Return as JSON: { "isCorrect": boolean, "message": string (short feedback) }`;
-
-      const result = await ai.models.generateContent({
-        model: MODELS.TEXT,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              isCorrect: { type: Type.BOOLEAN },
-              message: { type: Type.STRING }
-            },
-            required: ['isCorrect', 'message']
-          }
-        }
+      const res = await fetch('/api/ai/validate-transcription', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transcription: challenge.transcription,
+          userAnswer,
+          correctWord: challenge.correctWord
+        })
       });
-
-      if (result.text) {
-        const feedbackData = JSON.parse(result.text);
-        setFeedback(feedbackData);
-        if (feedbackData.isCorrect) {
-          awardPoints(50);
-        }
+      if (!res.ok) throw new Error('Failed to validate answer');
+      const feedbackData = await res.json();
+      setFeedback(feedbackData);
+      if (feedbackData.isCorrect) {
+        awardPoints(50);
       }
     } catch (err) {
       console.error('Validation error:', err);

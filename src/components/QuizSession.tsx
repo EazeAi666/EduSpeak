@@ -1,8 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Loader2, ArrowLeft, CheckCircle2, XCircle, ChevronRight, Award } from 'lucide-react';
-import { ai, MODELS, hasApiKey } from '../lib/gemini';
-import { Type } from '@google/genai';
+
 import { QuizQuestion, Difficulty } from '../types';
 import { logActivity } from '../services/historyService';
 import { awardPoints } from '../services/statsService';
@@ -41,57 +40,14 @@ export default function QuizSession({ moduleTitle, department, onBack }: QuizSes
     setLoading(true);
     setError(null);
     try {
-      if (!hasApiKey) {
-        throw new Error("AI Quiz generator is offline. Please check your API key.");
-      }
-
-      let difficultyContext = "";
-      if (selectedDifficulty === 'Beginner') {
-        difficultyContext = "Focus on fundamental concepts, basic terminology, and simple classroom scenarios. Questions should be straightforward and clear.";
-      } else if (selectedDifficulty === 'Intermediate') {
-        difficultyContext = "Focus on conceptual application, pedagogical theories, and more complex classroom management scenarios. Require active reasoning and higher-level thinking.";
-      } else {
-        difficultyContext = "Focus on deep critical analysis, complex multidisciplinary integration, and sophisticated professional challenges. Questions should be highly challenging, testing professional mastery and nuanced understanding.";
-      }
-
-      const prompt = `Generate 5 high-quality, professional multiple-choice questions for the NCE (National Certificate in Education) proficiency exam.
-      Module: "${moduleTitle}"
-      Department: "${department}"
-      Difficulty Level: ${selectedDifficulty}
-      
-      Requirements:
-      - ${difficultyContext}
-      - Focus on professional teaching knowledge and classroom application in the Nigerian context.
-      - Return as JSON array of objects with fields: question (string), options (array of 4 strings), correctAnswer (index 0-3), explanation (string explaining why).`;
-
-      const response = await ai.models.generateContent({
-        model: MODELS.TEXT,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                question: { type: Type.STRING },
-                options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                correctAnswer: { type: Type.NUMBER },
-                explanation: { type: Type.STRING },
-              },
-              required: ['question', 'options', 'correctAnswer', 'explanation']
-            }
-          }
-        }
+      const res = await fetch('/api/ai/quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ moduleTitle, department, difficulty: selectedDifficulty })
       });
-      
-      const text = response.text;
-      
-      if (text) {
-        // Fallback: strip markdown code blocks if the model included them
-        const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-        setQuestions(JSON.parse(cleanText));
-      }
+      if (!res.ok) throw new Error('Failed to generate quiz');
+      const data = await res.json();
+      setQuestions(data);
     } catch (err) {
       console.error(err);
       setError(err instanceof Error ? err.message : "Failed to generate quiz.");

@@ -4,8 +4,7 @@ import { BookMarked, ChevronRight, Hash, Quote, Library, Search, Loader2, Heart,
 import { POEMS } from '../constants';
 import { Poem } from '../types';
 import { cn } from '../lib/utils';
-import { ai, MODELS, hasApiKey } from '../lib/gemini';
-import { Type } from '@google/genai';
+
 import { logActivity } from '../services/historyService';
 import { awardPoints } from '../services/statsService';
 import { db, auth, getEffectiveUserId } from '../lib/firebase';
@@ -80,42 +79,22 @@ export default function Literature() {
       return;
     }
 
-    if (poem.content.includes('...') && hasApiKey) {
+    if (poem.content.includes('...')) {
       setSearching(true);
       setError(null);
       try {
-        const prompt = `Provide the UNABRIDGED full text and an in-depth literary analysis for the poem "${poem.title}" by ${poem.author}. 
-        Focus on the version often taught in Nigerian schools or global literature curricula.
-        Return it in JSON format with fields: title, author, content, analysis.`;
-
-        const result = await ai.models.generateContent({
-          model: MODELS.TEXT,
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                author: { type: Type.STRING },
-                content: { type: Type.STRING },
-                analysis: { type: Type.STRING },
-              },
-              required: ['title', 'author', 'content', 'analysis']
-            }
-          }
+        const res = await fetch('/api/ai/literature', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'unabridged', poemTitle: poem.title, author: poem.author })
         });
-
-        if (result.text) {
-          const fullData = JSON.parse(result.text);
-          const fullPoem: Poem = { ...poem, ...fullData, id: poem.id };
-          setFetchedPoetry(prev => ({ ...prev, [poem.id]: fullPoem }));
-          setSelected(fullPoem);
-          logActivity('literature_read', { title: poem.title, author: poem.author });
-          awardPoints(15);
-        } else {
-          setSelected(poem);
-        }
+        if (!res.ok) throw new Error('Failed to fetch full poem');
+        const fullData = await res.json();
+        const fullPoem: Poem = { ...poem, ...fullData, id: poem.id };
+        setFetchedPoetry(prev => ({ ...prev, [poem.id]: fullPoem }));
+        setSelected(fullPoem);
+        logActivity('literature_read', { title: poem.title, author: poem.author });
+        awardPoints(15);
       } catch (err) {
         console.error('Failed to fetch full poem:', err);
         setSelected(poem);
@@ -166,44 +145,23 @@ export default function Literature() {
     setSearching(true);
     setError(null);
     try {
-      if (!hasApiKey) {
-        throw new Error("AI Librarian is offline. Please configure your GEMINI_API_KEY.");
-      }
-      const prompt = `Find or provide a famous classic or Nigerian poem titled or by "${searchQuery}". 
-      Include the title, author, full content (or a significant selection if very long), and a short literary analysis.
-      Focus on Nigerian poets if possible or world classics often taught in schools.`;
-
-      const result = await ai.models.generateContent({
-        model: MODELS.TEXT,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              author: { type: Type.STRING },
-              content: { type: Type.STRING },
-              analysis: { type: Type.STRING },
-            },
-            required: ['title', 'author', 'content', 'analysis']
-          }
-        }
+      const res = await fetch('/api/ai/literature', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'search', searchQuery })
       });
-
-      if (result.text) {
-        const poemData = JSON.parse(result.text);
-        const newPoem: Poem = {
-          id: `ai-${Date.now()}`,
-          ...poemData,
-          category: 'requested'
-        };
-        setFetchedPoetry(prev => ({ ...prev, [newPoem.id]: newPoem }));
-        setSelected(newPoem);
-        setSearchQuery('');
-        logActivity('literature_read', { title: newPoem.title, author: newPoem.author });
-        awardPoints(15);
-      }
+      if (!res.ok) throw new Error('Failed to find poem');
+      const poemData = await res.json();
+      const newPoem: Poem = {
+        id: `ai-${Date.now()}`,
+        ...poemData,
+        category: 'requested'
+      };
+      setFetchedPoetry(prev => ({ ...prev, [newPoem.id]: newPoem }));
+      setSelected(newPoem);
+      setSearchQuery('');
+      logActivity('literature_read', { title: newPoem.title, author: newPoem.author });
+      awardPoints(15);
     } catch (err) {
       console.error('Poem search error:', err);
       setError(err instanceof Error ? err.message : "Failed to find poem");

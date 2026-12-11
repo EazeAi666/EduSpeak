@@ -4,8 +4,7 @@ import { Play, Mic, Square, Loader2, RefreshCw, CheckCircle, AlertCircle, Sparkl
 import { PHONEMES, PRACTICE_WORDS } from '../constants';
 import { Phoneme } from '../types';
 import { cn } from '../lib/utils';
-import { ai, MODELS, hasApiKey } from '../lib/gemini';
-import { Type } from "@google/genai";
+
 import TranscriptionChallenge from '../components/TranscriptionChallenge';
 import { logActivity } from '../services/historyService';
 import { awardPoints } from '../services/statsService';
@@ -101,10 +100,6 @@ export default function Phonetics() {
 
     setIsAnalyzing(true);
     try {
-      if (!hasApiKey) {
-        throw new Error("AI Analysis requires an API key in environment variables.");
-      }
-
       // Convert blob to base64 using a Promise for proper async handling
       const base64Audio = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -116,75 +111,28 @@ export default function Phonetics() {
         reader.readAsDataURL(audioBlob);
       });
 
-      const prompt = `You are an expert phonetician specializing in Received Pronunciation (RP). 
-            Analyze the user's audio provided for the text: "${selected.example}".
-            ${selected.symbol === '?' ? 'This is a word or a short phrase.' : 'This focuses on the specific phoneme: /' + selected.symbol + '/.'}
-            
-            Evaluate based on:
-            1. Phoneme Accuracy: Vowel and consonant clarity.
-            2. Word/Sentence Stress: Correct syllable emphasis.
-            3. Intonation: Appropriate rise/fall of pitch.
-            4. Rhythm: Natural flow and connections between words.
-            
-            Provide the result in the following JSON format:
-            {
-              "score": number (Overall score 0-100),
-              "comment": "short encouraging summary",
-              "accuracy": number (0-100),
-              "stress": number (0-100),
-              "intonation": number (0-100),
-              "rhythm": number (0-100),
-              "detailedFeedback": "specific actionable tips for improvement"
-            }`;
-
-      const response = await ai.models.generateContent({
-        model: MODELS.TEXT,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType: audioBlob.type || 'audio/webm',
-                  data: base64Audio
-                }
-              }
-            ]
-          }
-        ],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              score: { type: Type.NUMBER },
-              comment: { type: Type.STRING },
-              accuracy: { type: Type.NUMBER },
-              stress: { type: Type.NUMBER },
-              intonation: { type: Type.NUMBER },
-              rhythm: { type: Type.NUMBER },
-              detailedFeedback: { type: Type.STRING }
-            },
-            required: ["score", "comment", "accuracy", "stress", "intonation", "rhythm", "detailedFeedback"]
-          }
-        }
+      const res = await fetch('/api/ai/phonetics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          example: selected.example,
+          symbol: selected.symbol,
+          audioBase64: base64Audio,
+          mimeType: audioBlob.type || 'audio/webm'
+        })
       });
-
-      const text = response.text;
-      if (text) {
-        const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-        const feedbackData = JSON.parse(cleanText);
-        setFeedback(feedbackData);
-        logActivity('pronunciation_practice', { 
-          phoneme: selected.symbol, 
-          word: selected.example, 
-          score: feedbackData.score 
-        });
-        
-        if (feedbackData.score >= 70) {
-          await awardPoints(30);
-        }
+      if (!res.ok) throw new Error('Failed to analyze pronunciation');
+      const feedbackData = await res.json();
+      setFeedback(feedbackData);
+      
+      logActivity('pronunciation_practice', { 
+        phoneme: selected.symbol, 
+        word: selected.example, 
+        score: feedbackData.score 
+      });
+      
+      if (feedbackData.score >= 70) {
+        await awardPoints(30);
       }
     } catch (err) {
       console.error('Analysis error:', err);
