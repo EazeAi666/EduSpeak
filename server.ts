@@ -10,9 +10,22 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '';
-const ai = new GoogleGenAI({ apiKey });
 const MODEL = "gemini-3-flash-preview";
+
+function getAiClient() {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '';
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
 
 async function startServer() {
   const app = express();
@@ -42,6 +55,7 @@ async function startServer() {
         }
       ]`;
 
+      const ai = getAiClient();
       const response = await ai.models.generateContent({
         model: MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -91,6 +105,7 @@ async function startServer() {
       4. Key vocabulary defined
       Use Markdown formatting.`;
 
+      const ai = getAiClient();
       const result = await ai.models.generateContent({
         model: MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }]
@@ -109,6 +124,7 @@ async function startServer() {
       Priority: Use words relevant to the NCE (Nigeria Certificate in Education) curriculum, specifically Social Studies (e.g., Democracy, Amalgamation, Governance) or Professional English for teachers.
       Return as JSON: { "transcription": string, "correctWord": string, "hint": string }`;
 
+      const ai = getAiClient();
       const result = await ai.models.generateContent({
         model: MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -144,6 +160,7 @@ async function startServer() {
       Is the user's answer correct? (Allow minor typos if they capture the sound, but prioritize correct spelling).
       Return as JSON: { "isCorrect": boolean, "message": string (short feedback) }`;
 
+      const ai = getAiClient();
       const result = await ai.models.generateContent({
         model: MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -192,6 +209,7 @@ async function startServer() {
       - Focus on professional teaching knowledge and classroom application in the Nigerian context.
       - Return as JSON array of objects with fields: question (string), options (array of 4 strings), correctAnswer (index 0-3), explanation (string explaining why).`;
 
+      const ai = getAiClient();
       const result = await ai.models.generateContent({
         model: MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -226,6 +244,7 @@ async function startServer() {
   app.post('/api/ai/dictionary', async (req, res) => {
     try {
       const { searchTerm } = req.body;
+      const ai = getAiClient();
       const response = await ai.models.generateContent({
         model: MODEL,
         contents: `Provide dictionary data for the word "${searchTerm}". Include phonetic transcription (IPA), definition, and example sentence. Focus on standard educational English.`,
@@ -269,6 +288,7 @@ async function startServer() {
         Focus on Nigerian poets if possible or world classics often taught in schools.`;
       }
 
+      const ai = getAiClient();
       const result = await ai.models.generateContent({
         model: MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -336,6 +356,7 @@ async function startServer() {
         }
       ];
 
+      const ai = getAiClient();
       const response = await ai.models.generateContent({
         model: MODEL,
         contents,
@@ -367,6 +388,10 @@ async function startServer() {
     }
   });
 
+  app.all('/api/*', (req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -380,9 +405,9 @@ async function startServer() {
     });
   }
 
-  const port = process.env.PORT || 3000;
-  app.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}`);
+  const port = Number(process.env.PORT || 3000);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Server running on http://0.0.0.0:${port}`);
   });
 }
 

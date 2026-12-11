@@ -70,7 +70,10 @@ export default function Dictionary() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ searchTerm })
       });
-      if (!res.ok) throw new Error('Failed to lookup word');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Failed to lookup word');
+      }
       const wordData = await res.json();
       
       setCachedResults(prev => ({ ...prev, [normalizedTerm]: wordData }));

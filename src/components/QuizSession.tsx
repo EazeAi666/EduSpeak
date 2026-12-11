@@ -45,7 +45,10 @@ export default function QuizSession({ moduleTitle, department, onBack }: QuizSes
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ moduleTitle, department, difficulty: selectedDifficulty })
       });
-      if (!res.ok) throw new Error('Failed to generate quiz');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Failed to generate quiz');
+      }
       const data = await res.json();
       setQuestions(data);
     } catch (err) {

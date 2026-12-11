@@ -15,7 +15,10 @@ export async function generateNewWords(existingWords: string[], count: number = 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ existingWords, count })
     });
-    if (!res.ok) throw new Error('Failed to generate words from server');
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.error || 'Failed to generate words from server');
+    }
     const data = await res.json();
     return Array.isArray(data) ? data : [data];
   } catch (error) {

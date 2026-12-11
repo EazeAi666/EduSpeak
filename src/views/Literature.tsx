@@ -88,7 +88,10 @@ export default function Literature() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ type: 'unabridged', poemTitle: poem.title, author: poem.author })
         });
-        if (!res.ok) throw new Error('Failed to fetch full poem');
+        if (!res.ok) {
+          const errData = await res.json().catch(() => null);
+          throw new Error(errData?.error || 'Failed to fetch full poem');
+        }
         const fullData = await res.json();
         const fullPoem: Poem = { ...poem, ...fullData, id: poem.id };
         setFetchedPoetry(prev => ({ ...prev, [poem.id]: fullPoem }));
@@ -150,7 +153,10 @@ export default function Literature() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'search', searchQuery })
       });
-      if (!res.ok) throw new Error('Failed to find poem');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Failed to find poem');
+      }
       const poemData = await res.json();
       const newPoem: Poem = {
         id: `ai-${Date.now()}`,

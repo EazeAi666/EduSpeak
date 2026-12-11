@@ -42,7 +42,10 @@ export default function StudySession({ topic, moduleTitle, department, onBack }:
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ topic, moduleTitle, department })
         });
-        if (!res.ok) throw new Error('Failed to fetch study guide');
+        if (!res.ok) {
+          const errData = await res.json().catch(() => null);
+          throw new Error(errData?.error || 'Failed to fetch study guide');
+        }
         const data = await res.json();
         if (data.text) {
           setContent(data.text);

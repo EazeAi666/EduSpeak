@@ -121,7 +121,10 @@ export default function Phonetics() {
           mimeType: audioBlob.type || 'audio/webm'
         })
       });
-      if (!res.ok) throw new Error('Failed to analyze pronunciation');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Failed to analyze pronunciation');
+      }
       const feedbackData = await res.json();
       setFeedback(feedbackData);
       

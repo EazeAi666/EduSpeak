@@ -27,7 +27,10 @@ export default function TranscriptionChallenge() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
-      if (!res.ok) throw new Error('Failed to generate challenge');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Failed to generate challenge');
+      }
       const data = await res.json();
       setChallenge(data);
     } catch (err) {
@@ -52,7 +55,10 @@ export default function TranscriptionChallenge() {
           correctWord: challenge.correctWord
         })
       });
-      if (!res.ok) throw new Error('Failed to validate answer');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Failed to validate answer');
+      }
       const feedbackData = await res.json();
       setFeedback(feedbackData);
       if (feedbackData.isCorrect) {
