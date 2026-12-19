@@ -1,6 +1,6 @@
 {
-  "name": "EduSpeak: NCE English Hub",
-  "description": "Comprehensive English training portal for NCE students, featuring Professional English, Phonetics labs, Literature library, and AI pronunciation tools.",
+  "name": "EduSpeak: Global English Hub",
+  "description": "Comprehensive global English, French, Spanish, and German training portal featuring founder texts, IPA phonetics labs, AI pronunciation tools, and literature libraries.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
